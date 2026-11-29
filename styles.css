@@ -34,7 +34,7 @@ main.intro {
 main.intro .heading { text-align: center; margin-bottom: 22px; }
 main.intro .heading h1 { font-size: clamp(26px, 4vw, 42px); }
 main.intro .heading p { margin: 10px auto 0; font-size: 15px; }
-main.intro .heading .tag { display: none; }
+main.intro .heading .tag { margin-bottom: 10px; }
 
 .heading { max-width: 1200px; margin: 0 auto 32px; }
 .heading h1 {
@@ -160,6 +160,15 @@ main.intro .heading .tag { display: none; }
   font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
   color: var(--cyan); margin: 36px 0 16px;
 }
+.round-block {
+  display: grid; grid-template-columns: 180px 1fr; gap: 28px;
+  padding: 28px 0; border-top: 1px solid rgba(184, 255, 255, .25);
+}
+.round-who img { width: 100%; border-radius: 14px; display: block; }
+.round-who span { display: block; margin-top: 12px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--cyan); }
+.round-who h3 { font-size: 22px; font-weight: 800; text-transform: uppercase; }
+.round-picks h2:first-child { margin-top: 0; }
+@media (max-width: 640px) { .round-block { grid-template-columns: 1fr; } .round-who img { max-width: 160px; } }
 .recap .mini { display: flex; flex-wrap: wrap; gap: 14px; }
 .recap .mini img { width: 120px; border-radius: 10px; display: block; }
 .recap .empty { color: rgba(255, 255, 255, .5); font-size: 14px; }

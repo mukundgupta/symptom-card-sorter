@@ -1,5 +1,6 @@
 (() => {
   const src = (p) => encodeURI(p);
+  const TOTAL_ROUNDS = 3;
 
   const characters = [
     { id: "archana", name: "Archana", front: "assets/character-cards/archana-card.png", back: "assets/character-cards/archana-back.png" },
@@ -16,13 +17,15 @@
     "38", "38-1", "38-2", "39", "39-1", "40", "40-1", "41", "41-1", "41-2",
   ]);
 
+  const newRound = () => ({ character: null, symptoms: new Set(), actions: new Set() });
+
   const state = {
-    step: 0,
-    character: null,
-    symptoms: new Set(),
-    actions: new Set(),
+    round: 0,          // 0..2
+    step: 0,           // 0 character, 1 symptoms, 2 actions
+    rounds: [newRound()],
     done: false,
   };
+  const cur = () => state.rounds[state.round];
 
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
@@ -32,20 +35,30 @@
 
   const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
+  const roundTag = (extra) => `Round ${state.round + 1} of ${TOTAL_ROUNDS}${extra ? " · " + extra : ""}`;
+
   function heading(tag, title, text) {
     return `<div class="heading fade-in"><span class="tag">${tag}</span><h1>${title}</h1><p>${text}</p></div>`;
   }
 
   /* ----- step 0: character ----- */
   function renderCharacters() {
+    const usedIds = state.rounds.slice(0, state.round).map((r) => r.character.id);
+    const available = characters.filter((c) => !usedIds.includes(c.id));
+    const first = state.round === 0;
+
     stage.innerHTML = heading(
-      "Step 1",
-      "Pick a character",
-      "Choose a card to turn it over and read her story."
+      roundTag(),
+      first ? "Pick a character" : "Pick the next character",
+      first
+        ? "Choose a card to turn it over and read her story."
+        : available.length > 1
+          ? "Choose one of the two remaining cards."
+          : "One card is left. Turn it over."
     ) + `<div class="chars" id="chars"></div>`;
 
     const wrap = $("chars");
-    characters.forEach((c) => {
+    available.forEach((c) => {
       const el = document.createElement("div");
       el.className = "flip fade-in";
       el.tabIndex = 0;
@@ -56,11 +69,14 @@
           <div class="face front"><img src="${src(c.front)}" alt="${c.name}"></div>
           <div class="face back"><img src="${src(c.back)}" alt="${c.name}: her story"></div>
         </div>`;
-      const pick = () => {
-        if (state.character) return;
-        state.character = c;
+      const show = () => {
         wrap.classList.add("picked");
         el.classList.add("flipped");
+      };
+      const pick = () => {
+        if (cur().character) return;
+        cur().character = c;
+        show();
         update();
       };
       el.addEventListener("click", pick);
@@ -68,6 +84,8 @@
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); }
       });
       wrap.appendChild(el);
+      // returning to this screen with a card already chosen
+      if (cur().character && cur().character.id === c.id) requestAnimationFrame(() => requestAnimationFrame(show));
     });
   }
 
@@ -97,17 +115,17 @@
   }
 
   function renderSymptoms() {
-    renderGrid("symptoms", symptoms, state.symptoms, heading(
-      "Step 2",
-      `What is ${state.character.name} experiencing?`,
+    renderGrid("symptoms", symptoms, cur().symptoms, heading(
+      roundTag("Symptoms"),
+      `What is ${cur().character.name} experiencing?`,
       "Pick every symptom you think applies. You can choose as many as you like."
     ));
   }
 
   function renderActions() {
-    renderGrid("actions", actions, state.actions, heading(
-      "Step 3",
-      "What could she do?",
+    renderGrid("actions", actions, cur().actions, heading(
+      roundTag("Actions"),
+      `What could ${cur().character.name} do?`,
       "Pick the actions you would suggest for her."
     ));
   }
@@ -117,11 +135,19 @@
     const mini = (set) => set.size
       ? `<div class="mini">${[...set].map((f) => `<img src="${src(f)}" alt="">`).join("")}</div>`
       : `<p class="empty">None selected.</p>`;
-    stage.innerHTML = heading("Done", `${state.character.name}'s plan`, "Here is what you chose.") +
-      `<div class="recap fade-in">
-        <h2>Symptoms</h2>${mini(state.symptoms)}
-        <h2>Actions</h2>${mini(state.actions)}
-      </div>`;
+    const blocks = state.rounds.map((r, i) => `
+      <section class="round-block">
+        <div class="round-who">
+          <img src="${src(r.character.front)}" alt="${r.character.name}">
+          <div><span>Round ${i + 1}</span><h3>${r.character.name}</h3></div>
+        </div>
+        <div class="round-picks">
+          <h2>Symptoms</h2>${mini(r.symptoms)}
+          <h2>Actions</h2>${mini(r.actions)}
+        </div>
+      </section>`).join("");
+    stage.innerHTML = heading("All rounds done", "Your results", "Here is what you chose for each character.") +
+      `<div class="recap fade-in">${blocks}</div>`;
   }
 
   /* ----- flow ----- */
@@ -136,7 +162,8 @@
   }
 
   function update() {
-    backBtn.hidden = state.step === 0 && !state.done;
+    const r = cur();
+    backBtn.hidden = state.done ? false : (state.step === 0 && !r.character);
     if (state.done) {
       nextBtn.textContent = "Play again";
       nextBtn.disabled = false;
@@ -145,38 +172,49 @@
     }
     if (state.step === 0) {
       nextBtn.textContent = "Continue";
-      nextBtn.disabled = !state.character;
-      hint.textContent = state.character
-        ? `Read ${state.character.name}'s card, then continue.`
+      nextBtn.disabled = !r.character;
+      hint.textContent = r.character
+        ? `Read ${r.character.name}'s card, then continue.`
         : "Tap a card to choose.";
-      backBtn.hidden = !state.character;
     } else if (state.step === 1) {
       nextBtn.textContent = "Continue";
-      nextBtn.disabled = state.symptoms.size === 0;
-      hint.innerHTML = `<b>${state.symptoms.size}</b> symptom${state.symptoms.size === 1 ? "" : "s"} selected`;
+      nextBtn.disabled = r.symptoms.size === 0;
+      hint.innerHTML = `<b>${r.symptoms.size}</b> symptom${r.symptoms.size === 1 ? "" : "s"} selected`;
     } else {
-      nextBtn.textContent = "Finish";
-      nextBtn.disabled = state.actions.size === 0;
-      hint.innerHTML = `<b>${state.actions.size}</b> action${state.actions.size === 1 ? "" : "s"} selected`;
+      const last = state.round === TOTAL_ROUNDS - 1;
+      nextBtn.textContent = last ? "Finish" : "Next round";
+      nextBtn.disabled = r.actions.size === 0;
+      hint.innerHTML = `<b>${r.actions.size}</b> action${r.actions.size === 1 ? "" : "s"} selected`;
     }
   }
 
   function reset() {
-    state.step = 0; state.character = null; state.done = false;
-    state.symptoms.clear(); state.actions.clear();
+    state.round = 0; state.step = 0; state.done = false;
+    state.rounds = [newRound()];
   }
 
   nextBtn.addEventListener("click", () => {
     if (state.done) { reset(); return render(); }
-    if (state.step < 2) state.step++;
-    else state.done = true;
+    if (state.step < 2) {
+      state.step++;
+    } else if (state.round < TOTAL_ROUNDS - 1) {
+      state.round++;
+      state.step = 0;
+      state.rounds.push(newRound());
+    } else {
+      state.done = true;
+    }
     render();
   });
 
   backBtn.addEventListener("click", () => {
-    if (state.done) state.done = false;
-    else if (state.step === 0) { state.character = null; }
-    else state.step--;
+    if (state.done) {
+      state.done = false;
+    } else if (state.step === 0) {
+      cur().character = null; // unpick, choose again
+    } else {
+      state.step--;
+    }
     render();
   });
 
