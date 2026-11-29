@@ -1,21 +1,21 @@
 (() => {
+  const S = window.Scoring;
   const src = (p) => encodeURI(p);
   const TOTAL_ROUNDS = 3;
 
   const characters = [
     { id: "archana", name: "Archana", front: "assets/character-cards/archana-card.png", back: "assets/character-cards/archana-back.png" },
     { id: "neha", name: "Neha", front: "assets/character-cards/neha-card.png", back: "assets/character-cards/neha-back.png" },
-    { id: "suzzanne", name: "Suzzanne", front: "assets/character-cards/suzzanne-card.png", back: "assets/character-cards/suzzanne-back.png" },
+    { id: "suzzanne", name: "Suzanne", front: "assets/character-cards/suzzanne-card.png", back: "assets/character-cards/suzzanne-back.png" },
   ];
 
-  const names = (dir, list) => list.map((n) => `assets/${dir}/Frame ${n}.png`);
-  const symptoms = names("symptom-cards", [
-    "38", "38-1", "38-2", "38-3", "39", "39-1", "39-2", "39-3",
-    "40", "40-1", "40-2", "40-3", "41", "41-1", "41-2",
-  ]);
-  const actions = names("action-cards", [
-    "38", "38-1", "38-2", "39", "39-1", "40", "40-1", "41", "41-1", "41-2",
-  ]);
+  // cards present in the deck, in display order
+  const deck = (table, dir, max) => ({
+    max,
+    cards: S.inDeck(table).map((id) => ({ id, name: table[id].name, img: `assets/${dir}/${table[id].file}.png` })),
+  });
+  const symptomDeck = deck(S.SYMPTOMS, "symptom-cards", S.MAX_SYMPTOMS);
+  const actionDeck = deck(S.ACTIONS, "action-cards", S.MAX_ACTIONS);
 
   const newRound = () => ({ character: null, symptoms: new Set(), actions: new Set() });
 
@@ -90,70 +90,131 @@
   }
 
   /* ----- steps 1 and 2: card grids ----- */
-  function renderGrid(kind, files, set, head) {
+  function renderGrid(kind, d, set, head) {
     stage.innerHTML = head + `<div class="grid ${kind}" id="grid"></div>`;
     const grid = $("grid");
-    files.forEach((f, i) => {
+    const refresh = () => {
+      grid.classList.toggle("has-sel", set.size > 0);
+      grid.classList.toggle("full", set.size >= d.max);
+    };
+    d.cards.forEach((c, i) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "card";
       b.style.animationDelay = `${i * 35}ms`;
-      b.setAttribute("aria-pressed", set.has(f));
-      b.innerHTML = `<img src="${src(f)}" alt="${kind} card ${i + 1}" loading="lazy"><span class="tick">${TICK}</span>`;
-      if (set.has(f)) b.classList.add("sel");
+      b.setAttribute("aria-pressed", set.has(c.id));
+      b.setAttribute("aria-label", c.name);
+      b.innerHTML = `<img src="${src(c.img)}" alt="${c.name}" loading="lazy"><span class="tick">${TICK}</span>`;
+      if (set.has(c.id)) b.classList.add("sel");
       b.addEventListener("click", () => {
-        const on = !set.has(f);
-        on ? set.add(f) : set.delete(f);
+        const on = !set.has(c.id);
+        if (on && set.size >= d.max) {
+          hint.classList.remove("nudge");
+          void hint.offsetWidth;
+          hint.classList.add("nudge");
+          return;
+        }
+        on ? set.add(c.id) : set.delete(c.id);
         b.classList.toggle("sel", on);
         b.setAttribute("aria-pressed", on);
-        grid.classList.toggle("has-sel", set.size > 0);
+        refresh();
         update();
       });
       grid.appendChild(b);
     });
-    grid.classList.toggle("has-sel", set.size > 0);
+    refresh();
   }
 
   function renderSymptoms() {
-    renderGrid("symptoms", symptoms, cur().symptoms, heading(
+    renderGrid("symptoms", symptomDeck, cur().symptoms, heading(
       roundTag("Symptoms"),
       `What is ${cur().character.name} experiencing?`,
-      "Pick every symptom you think applies. You can choose as many as you like."
+      `Pick up to ${symptomDeck.max} symptoms that you think apply to her.`
     ));
   }
 
   function renderActions() {
-    renderGrid("actions", actions, cur().actions, heading(
+    renderGrid("actions", actionDeck, cur().actions, heading(
       roundTag("Actions"),
       `What could ${cur().character.name} do?`,
-      "Pick the actions you would suggest for her."
+      `Pick up to ${actionDeck.max} actions you would suggest for her.`
     ));
   }
 
-  /* ----- recap ----- */
-  function renderRecap() {
-    const mini = (set) => set.size
-      ? `<div class="mini">${[...set].map((f) => `<img src="${src(f)}" alt="">`).join("")}</div>`
-      : `<p class="empty">None selected.</p>`;
-    const blocks = state.rounds.map((r, i) => `
-      <section class="round-block">
-        <div class="round-who">
-          <img src="${src(r.character.front)}" alt="${r.character.name}">
-          <div><span>Round ${i + 1}</span><h3>${r.character.name}</h3></div>
+  /* ----- score card ----- */
+  const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+
+  function rows(table, ids, pi, picked) {
+    if (!ids.length) return `<p class="empty">Nothing selected.</p>`;
+    return `<ul class="rows">${ids.map((id) => {
+      const v = table[id].s[pi];
+      return `<li><span class="rid">${id}</span><span class="rname">${esc(table[id].name)}</span><span class="pts p${v}">${picked ? "+" : ""}${v}</span></li>`;
+    }).join("")}</ul>`;
+  }
+
+  function personaBlock(r, ev) {
+    const pid = r.character.id;
+    const pi = S.idx(pid);
+    const key = S.KEY[pid];
+    const ps = ev.symptoms, pa = ev.actions;
+    const sPicked = [...r.symptoms].sort((a, b) => S.SYMPTOMS[b].s[pi] - S.SYMPTOMS[a].s[pi]);
+    const aPicked = [...r.actions].sort((a, b) => S.ACTIONS[b].s[pi] - S.ACTIONS[a].s[pi]);
+    const sMissed = key.symptoms.filter((id) => S.SYMPTOMS[id].file && !r.symptoms.has(id));
+    const aMissed = key.actions.filter((id) => !r.actions.has(id));
+
+    return `
+      <section class="persona">
+        <div class="persona-head">
+          <img src="${src(r.character.front)}" alt="">
+          <div>
+            <h3>${esc(r.character.name)}</h3>
+            <p><b>${ps.got} / ${ps.best}</b> symptoms &nbsp;·&nbsp; <b>${pa.got} / ${pa.best}</b> actions</p>
+          </div>
         </div>
-        <div class="round-picks">
-          <h2>Symptoms</h2>${mini(r.symptoms)}
-          <h2>Actions</h2>${mini(r.actions)}
+        <h4>Symptoms you picked</h4>
+        ${rows(S.SYMPTOMS, sPicked, pi, true)}
+        ${sMissed.length ? `<h4 class="miss">Strong matches you missed</h4>${rows(S.SYMPTOMS, sMissed, pi, false)}` : ""}
+        ${key.symptomNote ? `<p class="note">${esc(key.symptomNote)}</p>` : ""}
+        <h4>Actions you picked</h4>
+        ${rows(S.ACTIONS, aPicked, pi, true)}
+        ${aMissed.length ? `<h4 class="miss">Strong matches you missed</h4>${rows(S.ACTIONS, aMissed, pi, false)}` : ""}
+        <p class="note">${esc(key.actionNote)}</p>
+      </section>`;
+  }
+
+  function renderScoreCard() {
+    const ev = S.evaluate(state.rounds);
+    const rc = ev.recurring;
+    stage.innerHTML = `
+      <article class="score fade-in">
+        <p class="eyebrow">Your game results</p>
+        <h1>Your Symptom Recognition Snapshot</h1>
+        <p class="lede">See how you identified symptoms, connected them to everyday experiences, and recognised recovery-related patterns across the scenarios.</p>
+
+        <dl class="facts">
+          <div><dt>Profiles explored</dt><dd>${state.rounds.length} profiles</dd></div>
+          <div><dt>Symptom cards</dt><dd>${ev.symptomCount} cards</dd></div>
+          <div><dt>Action cards</dt><dd>${ev.actionCount} cards</dd></div>
+        </dl>
+
+        <h2>Your results at a glance</h2>
+        <div class="tiles">
+          <div class="tile"><b class="big">${ev.symptomPct}%</b><h3>Symptom recognition</h3><p>How many expected symptom associations you identified.</p></div>
+          <div class="tile"><b class="big">${rc.total ? `${rc.found}/${rc.total}` : "--"}</b><h3>Recurring patterns</h3><p>Shared symptom patterns correctly identified across profiles.</p></div>
+          <div class="tile"><b class="big">${ev.actionPct}%</b><h3>Action awareness</h3><p>How well you matched supportive actions to scenarios.</p></div>
         </div>
-      </section>`).join("");
-    stage.innerHTML = heading("All rounds done", "Your results", "Here is what you chose for each character.") +
-      `<div class="recap fade-in">${blocks}</div>`;
+
+        <h2>Profile by profile</h2>
+        <div class="personas">
+          ${state.rounds.map((r, i) => personaBlock(r, ev.per[i])).join("")}
+        </div>
+      </article>`;
   }
 
   /* ----- flow ----- */
   function render() {
     stage.className = state.step === 0 && !state.done ? "intro" : "";
-    if (state.done) renderRecap();
+    if (state.done) renderScoreCard();
     else if (state.step === 0) renderCharacters();
     else if (state.step === 1) renderSymptoms();
     else renderActions();
@@ -179,12 +240,12 @@
     } else if (state.step === 1) {
       nextBtn.textContent = "Continue";
       nextBtn.disabled = r.symptoms.size === 0;
-      hint.innerHTML = `<b>${r.symptoms.size}</b> symptom${r.symptoms.size === 1 ? "" : "s"} selected`;
+      hint.innerHTML = `<b>${r.symptoms.size}</b> / ${symptomDeck.max} symptoms selected`;
     } else {
       const last = state.round === TOTAL_ROUNDS - 1;
-      nextBtn.textContent = last ? "Finish" : "Next round";
+      nextBtn.textContent = last ? "See results" : "Next round";
       nextBtn.disabled = r.actions.size === 0;
-      hint.innerHTML = `<b>${r.actions.size}</b> action${r.actions.size === 1 ? "" : "s"} selected`;
+      hint.innerHTML = `<b>${r.actions.size}</b> / ${actionDeck.max} actions selected`;
     }
   }
 
