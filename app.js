@@ -46,7 +46,7 @@
 
   /* ----- name screen (before round 1) ----- */
   function renderName() {
-    stage.innerHTML = heading("Before you start", "What is your name?", "Your answers will be saved with it.") +
+    stage.innerHTML = heading("Before you start", "What is your name?") +
       `<div class="name-box fade-in"><input id="nameInput" type="text" maxlength="40" placeholder="Type your name" autocomplete="off" aria-label="Your name"></div>`;
     const input = $("nameInput");
     input.value = state.name;
