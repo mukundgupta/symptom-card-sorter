@@ -24,6 +24,9 @@
     step: 0,           // 0 character, 1 symptoms, 2 actions
     rounds: [newRound()],
     done: false,
+    name: "",
+    named: false,
+    saved: false,
   };
   const cur = () => state.rounds[state.round];
 
@@ -39,6 +42,17 @@
 
   function heading(tag, title, text) {
     return `<div class="heading fade-in"><span class="tag">${tag}</span><h1>${title}</h1><p>${text}</p></div>`;
+  }
+
+  /* ----- name screen (before round 1) ----- */
+  function renderName() {
+    stage.innerHTML = heading("Before you start", "What is your name?", "Your answers will be saved with it.") +
+      `<div class="name-box fade-in"><input id="nameInput" type="text" maxlength="40" placeholder="Type your name" autocomplete="off" aria-label="Your name"></div>`;
+    const input = $("nameInput");
+    input.value = state.name;
+    input.addEventListener("input", () => { state.name = input.value.trim(); update(); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && state.name) nextBtn.click(); });
+    input.focus();
   }
 
   /* ----- step 0: character ----- */
@@ -141,80 +155,78 @@
     ));
   }
 
-  /* ----- score card ----- */
+  /* ----- results ----- */
   const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+  const list = (a, n) => [...new Set(a)].slice(0, n).join(", ");
 
-  function rows(table, ids, pi, picked) {
-    if (!ids.length) return `<p class="empty">Nothing selected.</p>`;
-    return `<ul class="rows">${ids.map((id) => {
-      const v = table[id].s[pi];
-      return `<li><span class="rid">${id}</span><span class="rname">${esc(table[id].name)}</span><span class="pts p${v}">${picked ? "+" : ""}${v}</span></li>`;
-    }).join("")}</ul>`;
+  function themeRow(t, strong) {
+    const text = strong
+      ? `You picked ${t.hits.length} of ${t.total} expected symptoms here, including ${esc(list(t.hits, 2))}.`
+      : `You picked ${t.hits.length} of ${t.total} expected symptoms here. Worth another look: ${esc(list(t.misses, 3))}.`;
+    return `<div class="theme">
+      <div class="theme-top"><h3>${esc(t.name)}</h3><span class="badge ${strong ? "good" : "warn"}">${strong ? "Strong recognition" : "Needs exploration"}</span></div>
+      <p>${text}</p>
+    </div>`;
   }
 
-  function personaBlock(r, ev) {
-    const pid = r.character.id;
-    const pi = S.idx(pid);
-    const key = S.KEY[pid];
-    const ps = ev.symptoms, pa = ev.actions;
-    const sPicked = [...r.symptoms].sort((a, b) => S.SYMPTOMS[b].s[pi] - S.SYMPTOMS[a].s[pi]);
-    const aPicked = [...r.actions].sort((a, b) => S.ACTIONS[b].s[pi] - S.ACTIONS[a].s[pi]);
-    const sMissed = key.symptoms.filter((id) => S.SYMPTOMS[id].file && !r.symptoms.has(id));
-    const aMissed = key.actions.filter((id) => !r.actions.has(id));
-
-    return `
-      <section class="persona">
-        <div class="persona-head">
-          <img src="${src(r.character.front)}" alt="">
-          <div>
-            <h3>${esc(r.character.name)}</h3>
-            <p><b>${ps.got} / ${ps.best}</b> symptoms &nbsp;·&nbsp; <b>${pa.got} / ${pa.best}</b> actions</p>
-          </div>
-        </div>
-        <h4>Symptoms you picked</h4>
-        ${rows(S.SYMPTOMS, sPicked, pi, true)}
-        ${sMissed.length ? `<h4 class="miss">Strong matches you missed</h4>${rows(S.SYMPTOMS, sMissed, pi, false)}` : ""}
-        ${key.symptomNote ? `<p class="note">${esc(key.symptomNote)}</p>` : ""}
-        <h4>Actions you picked</h4>
-        ${rows(S.ACTIONS, aPicked, pi, true)}
-        ${aMissed.length ? `<h4 class="miss">Strong matches you missed</h4>${rows(S.ACTIONS, aMissed, pi, false)}` : ""}
-        <p class="note">${esc(key.actionNote)}</p>
-      </section>`;
-  }
-
-  function renderScoreCard() {
+  function renderResults() {
     const ev = S.evaluate(state.rounds);
-    const rc = ev.recurring;
+    const th = S.themeReport(state.rounds);
     stage.innerHTML = `
       <article class="score fade-in">
-        <p class="eyebrow">Your game results</p>
+        <p class="eyebrow">${state.name ? esc(state.name) + " · " : ""}Your game results</p>
         <h1>Your Symptom Recognition Snapshot</h1>
-        <p class="lede">See how you identified symptoms, connected them to everyday experiences, and recognised recovery-related patterns across the scenarios.</p>
+        <p class="lede">Understanding how you recognised experiences across the scenarios.</p>
 
-        <dl class="facts">
-          <div><dt>Profiles explored</dt><dd>${state.rounds.length} profiles</dd></div>
-          <div><dt>Symptom cards</dt><dd>${ev.symptomCount} cards</dd></div>
-          <div><dt>Action cards</dt><dd>${ev.actionCount} cards</dd></div>
-        </dl>
-
-        <h2>Your results at a glance</h2>
-        <div class="tiles">
-          <div class="tile"><b class="big">${ev.symptomPct}%</b><h3>Symptom recognition</h3><p>How many expected symptom associations you identified.</p></div>
-          <div class="tile"><b class="big">${rc.total ? `${rc.found}/${rc.total}` : "--"}</b><h3>Recurring patterns</h3><p>Shared symptom patterns correctly identified across profiles.</p></div>
-          <div class="tile"><b class="big">${ev.actionPct}%</b><h3>Action awareness</h3><p>How well you matched supportive actions to scenarios.</p></div>
+        <h2>01. Your recognition overview</h2>
+        <div class="stats">
+          <div><b class="big good">${ev.symptomPct}%</b><span>Symptom recognition</span></div>
+          <div><b class="big">${ev.actionPct}%</b><span>Action awareness</span></div>
         </div>
 
-        <h2>Profile by profile</h2>
-        <div class="personas">
-          ${state.rounds.map((r, i) => personaBlock(r, ev.per[i])).join("")}
-        </div>
+        <h2>02. What you recognised well</h2>
+        ${th.strong.length ? th.strong.map((t) => themeRow(t, true)).join("") : `<p class="empty">Nothing stood out this time. Have another go.</p>`}
+
+        <h2>03. What you may have overlooked</h2>
+        ${th.overlooked.length ? th.overlooked.map((t) => themeRow(t, false)).join("") : `<p class="empty">Nothing here. You covered every area.</p>`}
       </article>`;
+    saveResponse(ev);
+  }
+
+  /* ----- saving (Firebase, optional) ----- */
+  async function saveResponse(ev) {
+    if (state.saved) return;
+    state.saved = true;
+    const cfg = window.FIREBASE_CONFIG;
+    if (!cfg || !window.firebase) { console.info("Firebase not configured, response not saved."); return; }
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(cfg);
+      await firebase.firestore().collection("responses").add({
+        name: state.name || "",
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        symptomPct: ev.symptomPct,
+        actionPct: ev.actionPct,
+        rounds: state.rounds.map((r, i) => ({
+          character: r.character.id,
+          symptoms: [...r.symptoms],
+          actions: [...r.actions],
+          symptomPoints: ev.per[i].symptoms.got,
+          symptomBest: ev.per[i].symptoms.best,
+          actionPoints: ev.per[i].actions.got,
+          actionBest: ev.per[i].actions.best,
+        })),
+      });
+    } catch (err) {
+      state.saved = false; // allow a retry if they come back to this screen
+      console.error("Could not save response", err);
+    }
   }
 
   /* ----- flow ----- */
   function render() {
     stage.className = state.step === 0 && !state.done ? "intro" : "";
-    if (state.done) renderScoreCard();
+    if (state.done) renderResults();
+    else if (onNameScreen()) renderName();
     else if (state.step === 0) renderCharacters();
     else if (state.step === 1) renderSymptoms();
     else renderActions();
@@ -222,9 +234,17 @@
     update();
   }
 
+  const onNameScreen = () => !state.done && !state.named && state.round === 0 && state.step === 0;
+
   function update() {
     const r = cur();
-    backBtn.hidden = state.done ? false : (state.step === 0 && !r.character);
+    backBtn.hidden = state.done || onNameScreen() || (state.step === 0 && !r.character && state.round > 0);
+    if (onNameScreen()) {
+      nextBtn.textContent = "Continue";
+      nextBtn.disabled = !state.name;
+      hint.textContent = state.name ? "" : "Enter your name to begin.";
+      return;
+    }
     if (state.done) {
       nextBtn.textContent = "Play again";
       nextBtn.disabled = false;
@@ -250,12 +270,13 @@
   }
 
   function reset() {
-    state.round = 0; state.step = 0; state.done = false;
+    state.round = 0; state.step = 0; state.done = false; state.saved = false; state.name = ""; state.named = false;
     state.rounds = [newRound()];
   }
 
   nextBtn.addEventListener("click", () => {
     if (state.done) { reset(); return render(); }
+    if (onNameScreen()) { state.named = true; return render(); }
     if (state.step < 2) {
       state.step++;
     } else if (state.round < TOTAL_ROUNDS - 1) {
@@ -271,6 +292,8 @@
   backBtn.addEventListener("click", () => {
     if (state.done) {
       state.done = false;
+    } else if (state.step === 0 && !cur().character) {
+      state.named = false; // round 1, back to the name screen
     } else if (state.step === 0) {
       cur().character = null; // unpick, choose again
     } else {

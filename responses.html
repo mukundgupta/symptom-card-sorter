@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Responses</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  body { padding: 40px clamp(18px, 4vw, 48px) 60px; }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 800; text-transform: uppercase; letter-spacing: -.02em; }
+  .sub { margin: 8px 0 28px; color: rgba(255,255,255,.65); font-size: 14px; }
+  .resp { border: 1px solid rgba(184,255,255,.28); border-radius: 16px; background: var(--navy-2); padding: 18px 20px; margin-bottom: 14px; }
+  .resp-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; align-items: baseline; }
+  .resp-top h2 { font-size: 18px; font-weight: 800; }
+  .resp-top small { color: rgba(255,255,255,.55); font-size: 13px; }
+  .pcts { margin-top: 6px; font-size: 14px; color: rgba(255,255,255,.75); }
+  .pcts b { color: var(--cyan); }
+  .rd { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.1); font-size: 13px; line-height: 1.6; }
+  .rd h3 { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+  .rd h3 em { font-style: normal; font-weight: 500; color: rgba(255,255,255,.55); letter-spacing: 0; text-transform: none; margin-left: 8px; }
+  .rd p { margin-top: 4px; color: rgba(255,255,255,.85); }
+  .rd p b { color: var(--lilac); font-weight: 700; }
+  .rd p b.a { color: var(--cyan); }
+  .msg { color: rgba(255,255,255,.6); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Responses</h1>
+  <p class="sub" id="sub">Loading...</p>
+  <div id="list"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="scoring.js"></script>
+<script>
+(() => {
+  const S = window.Scoring;
+  const NAMES = { archana: "Archana", neha: "Neha", suzzanne: "Suzanne" };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+  const names = (table, ids) => ids.length ? ids.map((id) => esc(table[id] ? table[id].name : id)).join(", ") : "none";
+
+  if (!window.FIREBASE_CONFIG) {
+    $("sub").textContent = "Firebase is not configured yet. Add your config to firebase-config.js.";
+    return;
+  }
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+
+  firebase.firestore().collection("responses").orderBy("createdAt", "desc").limit(500).get()
+    .then((snap) => {
+      $("sub").textContent = `${snap.size} response${snap.size === 1 ? "" : "s"}`;
+      $("list").innerHTML = snap.docs.map((d) => {
+        const r = d.data();
+        const when = r.createdAt ? r.createdAt.toDate().toLocaleString() : "";
+        const rounds = (r.rounds || []).map((x, i) => `
+          <div class="rd">
+            <h3>Round ${i + 1}: ${esc(NAMES[x.character] || x.character)}<em>symptoms ${x.symptomPoints}/${x.symptomBest} · actions ${x.actionPoints}/${x.actionBest}</em></h3>
+            <p><b>Symptoms:</b> ${names(S.SYMPTOMS, x.symptoms || [])}</p>
+            <p><b class="a">Actions:</b> ${names(S.ACTIONS, x.actions || [])}</p>
+          </div>`).join("");
+        return `<section class="resp">
+          <div class="resp-top"><h2>${esc(r.name || "Anonymous")}</h2><small>${esc(when)}</small></div>
+          <p class="pcts">Symptom recognition <b>${r.symptomPct}%</b> · Action awareness <b>${r.actionPct}%</b></p>
+          ${rounds}
+        </section>`;
+      }).join("") || `<p class="msg">No responses yet.</p>`;
+    })
+    .catch((e) => { $("sub").textContent = "Could not load responses: " + e.message; });
+})();
+</script>
+</body>
+</html>

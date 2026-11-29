@@ -116,5 +116,37 @@
     };
   }
 
-  window.Scoring = { PERSONAS, SYMPTOMS, ACTIONS, KEY, MAX_SYMPTOMS, MAX_ACTIONS, inDeck, idx, evaluate };
+  /* Themes for the "recognised well / overlooked" sections.
+     Edit the lists to regroup. Symptoms without a card yet are ignored automatically. */
+  const THEMES = [
+    { name: "Sleep and recovery", ids: ["S04", "S05", "S06", "S07", "S08"] },
+    { name: "Energy and stamina", ids: ["S09", "S18", "S23"] },
+    { name: "Stress and nervous system", ids: ["S13", "S14", "S21"] },
+    { name: "Cognitive and mood changes", ids: ["S10", "S11", "S12", "S24"] },
+    { name: "Muscles and joints", ids: ["S16", "S17"] },
+    { name: "Periods and hormonal changes", ids: ["S01", "S02", "S03"] },
+    { name: "Body, appetite and digestion", ids: ["S15", "S19", "S20", "S22", "S25"] },
+  ];
+  const STRONG_AT = 0.6;
+
+  // A symptom counts as "expected" for a profile when it scores 2 or more for her.
+  function themeReport(rounds) {
+    const out = THEMES.map((t) => {
+      const hits = [], misses = [];
+      t.ids.filter((id) => SYMPTOMS[id] && SYMPTOMS[id].file).forEach((id) => {
+        rounds.forEach((r) => {
+          if (SYMPTOMS[id].s[idx(r.character.id)] < 2) return;
+          (r.symptoms.has(id) ? hits : misses).push(SYMPTOMS[id].name);
+        });
+      });
+      const total = hits.length + misses.length;
+      return { name: t.name, hits, misses, total, pct: total ? hits.length / total : 0 };
+    }).filter((t) => t.total > 0);
+    return {
+      strong: out.filter((t) => t.pct >= STRONG_AT).sort((a, b) => b.pct - a.pct),
+      overlooked: out.filter((t) => t.pct < STRONG_AT).sort((a, b) => a.pct - b.pct),
+    };
+  }
+
+  window.Scoring = { themeReport, PERSONAS, SYMPTOMS, ACTIONS, KEY, MAX_SYMPTOMS, MAX_ACTIONS, inDeck, idx, evaluate };
 })();
