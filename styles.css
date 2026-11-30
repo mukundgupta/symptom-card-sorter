@@ -100,6 +100,11 @@ main.intro .heading .tag { margin-bottom: 10px; }
 .face.front { background: #fff; }
 .face.back { transform: rotateY(180deg); background: var(--navy); }
 
+/* chosen card grows a bit so the back is easier to read */
+.chars.picked .flip.flipped {
+  width: min(calc(var(--w) * 1.5), 92vw, calc((100vh - 230px) * 0.7069));
+  cursor: default;
+}
 .chars.picked .flip:not(.flipped) {
   width: 0; opacity: 0; pointer-events: none; margin: 0 calc(clamp(14px, 3vw, 40px) / -2);
 }
